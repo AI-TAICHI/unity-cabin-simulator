@@ -304,8 +304,13 @@ const M = {
   // （TAICHI指摘 2026-09-18「縁の白っぽい部分も違います」＝前は太くて鏡のように白かった）
   ring:    new THREE.MeshStandardMaterial({ color: 0x6e757d, roughness: 0.70, metalness: 0.12, side: THREE.DoubleSide }),
   // 窓ガラスは**透明**。外の景色は本物の球を見せるので、席を移ると見える範囲が変わる
-  glass:   new THREE.MeshPhysicalMaterial({ color: 0xdfe8f0, roughness: 0.04, metalness: 0.0,
-             transmission: 0.96, thickness: 0.02, transparent: true, opacity: 0.30, side: THREE.DoubleSide }),
+  // ★透過（transmission）の材質は使わない（2026-12-30）。初めて開いた時の準備が、これ1つで
+  //   10秒以上かかっていた。ほぼ透明な薄い板にして、照り返しだけを足す
+  //   照り返しの強さ（blendAlpha）と曇り（color・opacity）は、前の見た目に34の角度で合わせた値
+  glass:   new THREE.MeshStandardMaterial({ color: 0x404040, roughness: 0.04, metalness: 0.0,
+             transparent: true, opacity: 0.06, side: THREE.DoubleSide, forceSinglePass: true,
+             blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendAlpha: 0.2,
+             blendDst: THREE.OneMinusSrcAlphaFactor }),
   // ★TAICHI 2026-09-23「一番後ろにある鏡の写り込みが綺麗すぎるので、もう少し反射を弱めて」
   //   → 映した絵の強さ（emissiveIntensity）を 0.62 → 0.30、面のざらつきを 0.34 → 0.55 に。
   //   実機の鏡は凸面で、客室がぼんやり映る程度
@@ -323,7 +328,7 @@ const M = {
   pilotShell: new THREE.MeshStandardMaterial({ color: 0x272b30, roughness: 0.38, metalness: 0.12 }),
   // ★殻の色は**金色（アラミド）**。TAICHI提供の絵で測った代表色 RGB(163,152,98)
   seatShell: new THREE.MeshStandardMaterial({ color: 0xa39862, roughness: 0.52, metalness: 0.08 }),
-  seatBack: new THREE.MeshStandardMaterial({ map: TEX.seatBack, transparent: true, alphaTest: 0.5,
+  seatBack: new THREE.MeshStandardMaterial({ forceSinglePass: true, map: TEX.seatBack, transparent: true, alphaTest: 0.5,
     roughness: 0.60, metalness: 0.05, side: THREE.DoubleSide }),
   rail:    new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.55 }),
   metal:   new THREE.MeshStandardMaterial({ color: 0xb3b8be, roughness: 0.34, metalness: 0.8 }),
@@ -625,10 +630,10 @@ const mirrorTarget = new THREE.WebGLCubeRenderTarget(512,
 // ★256 まで粗くしたら**カクカク**になった（TAICHI 2026-09-23）。
 //   512 にして、拡大するときも**なめらかに混ぜる**設定（LinearFilter）にする。
 //   曇り具合は材質（emissiveIntensity 0.13・roughness 0.80）の方で出す
-const mirrorRT = new THREE.WebGLRenderTarget(512, 512, {
-  minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-  generateMipmaps: true });
-mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
+const mirrorCanvas = document.createElement("canvas");
+mirrorCanvas.width = mirrorCanvas.height = 512;
+const mirrorTexture = new THREE.CanvasTexture(mirrorCanvas);
+mirrorTexture.colorSpace = THREE.SRGBColorSpace;
 // 広角の角度：ふくらみ0.14・半径0.85 なら、縁での傾きは asin(0.85/2.65)=18.7°、
 // 反射はその倍ふれるので、映る範囲はおよそ ±37° → 画角 80°
 const mirrorView = new THREE.PerspectiveCamera(80, 1, 0.05, 24);
@@ -637,19 +642,25 @@ function refreshMirror() {
   if (!mirrorMesh) mirrorMesh = root.getObjectByName("Mirror_Aft");
   if (!mirrorMesh) return;
   const centre = new THREE.Box3().setFromObject(mirrorMesh).getCenter(new THREE.Vector3());
-  const keep = renderer.getRenderTarget();
   mirrorMesh.visible = false;                       // 鏡自身は映さない
   mirrorView.position.set(centre.x - 0.10, centre.y, centre.z);
   mirrorView.up.set(0, 1, 0);
   mirrorView.lookAt(centre.x - 3.0, centre.y, centre.z);   // 客室のほうを向く
   mirrorView.updateMatrixWorld(true);
-  renderer.setRenderTarget(mirrorRT);
+  // ★**画面そのものに一度描いて写し取る**（すぐ後に本番の絵で描き直すので、目には見えない）。
+  //   別の描き先に描くと、色の扱いが違うため、全部の材質の描画プログラムをもう1組作ることになり、
+  //   初めて開いた時に何秒も余計にかかる（2026-12-30）
+  const canvas = renderer.domElement, ratio = renderer.getPixelRatio();
+  const side = Math.min(512, canvas.width, canvas.height);
+  const view = renderer.getViewport(new THREE.Vector4());
+  renderer.setViewport(0, 0, side / ratio, side / ratio);
   renderer.render(scene, mirrorView);
-  renderer.setRenderTarget(keep);
+  renderer.setViewport(view);
+  mirrorCanvas.getContext("2d").drawImage(canvas, 0, canvas.height - side, side, side, 0, 0, 512, 512);
+  mirrorTexture.needsUpdate = true;
   mirrorMesh.visible = true;
-  if (M.mirror.map !== mirrorRT.texture) {
-    M.mirror.map = mirrorRT.texture;
-    M.mirror.emissiveMap = mirrorRT.texture;        // 鏡の映り込みは客室の光で暗くならない
+  if (!M.mirror.map) {
+    M.mirror.map = M.mirror.emissiveMap = mirrorTexture;   // 鏡の映り込みは客室の光で暗くならない
     M.mirror.needsUpdate = true;
   }
 }
@@ -1439,6 +1450,7 @@ function hullDecal(texture, x0, x1, centreAngleDeg, heightMetres, sign, targets,
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
+    forceSinglePass: true,      // 薄い板なので、裏と表を分けて2回描かない（準備も半分になる）
     map: texture, transparent: true, roughness: 0.35, metalness: 0.0,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
     side: THREE.DoubleSide });
@@ -1523,6 +1535,7 @@ function planeDecal(texture, axis, a0, a1, b0, b1, sign, targets, across, only) 
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
+    forceSinglePass: true,      // 薄い板なので、裏と表を分けて2回描かない（準備も半分になる）
     map: texture, transparent: true, roughness: 0.35, metalness: 0.0,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide });
   return new THREE.Mesh(geometry, material);
@@ -1924,7 +1937,7 @@ let mirrorAge = 0;
 $("safetyNote").innerHTML = bold(data.safety_note);
 setPhase(data.phases[0]);
 goTo("seat_port_2");
-refreshMirror();                 // 材質と光がそろってから、ミラーの映り込みを1回作る
+// ミラーの映り込みは、最初の1コマの直前に作る（mirrorDirty が最初から立っている）
 // ★**動きがないときは描かない**（TAICHI 2026-09-23「ブラウザーで立ち上げると重くなる」）。
 //   前は毎秒60回ずっと描いていたので、見ているだけでもCPUとGPUを食い続けていた。
 //   ・画面が隠れている（別のタブ・別のアプリ）ときは完全に休む
@@ -1949,7 +1962,8 @@ renderer.setAnimationLoop(() => {
   } else {
     requestRender();
   }
-  if (mirrorDirty) { refreshMirror(); mirrorDirty = false; mirrorAge = 0; requestRender(); }
+  // VRの最中は撮り直さない（視点がゴーグルのものに置き換わるため）。外した後に撮り直す
+  if (mirrorDirty && !renderer.xr.isPresenting) { refreshMirror(); mirrorDirty = false; mirrorAge = 0; requestRender(); }
   if (!needsRender) {
     // ★念のための保険：止まっていても**0.5秒に1回だけ**描く。
     //   ボタンや読み込みの合図を拾い漏らしても、半秒で画面に出る。
@@ -1969,7 +1983,7 @@ addEventListener("resize", () => {
 // 動作確認用の取っ手。画面が隠れているときでも、外から1コマ描かせて絵を取り出せる
 // （Claude のブラウザーのパネルが閉じていると、ふつうの画面写真が撮れないため）
 window.__sim = { THREE, renderer, scene, camera, controls, root, sky, goTo, setPhase, data, led, setLed, applyLed,
-  refreshMirror, mirrorRT, M, loadTripoSeat, tripoGroup,
+  refreshMirror, M, loadTripoSeat, tripoGroup,
   shot(width = 1280, height = 720) {
     const before = [renderer.domElement.width, renderer.domElement.height];
     renderer.setSize(width, height, false);
