@@ -284,9 +284,9 @@ const TEX = {
   // ★TAICHI 2026-09-23 が作り直してくれた版（背景が透明・1875×839）。
   //   正本 references/taichi_20260923/計器盤_ChatGPT生成_v2_20260923.webp
   //   前の版に戻すときは "cockpit_panel_gen.png"（1875×836）に変える
-  cockpitPanel: texture("cockpit_panel_gen2.png", [1, 1]),
+  cockpitPanel: texture("cockpit_panel_gen2.webp", [1, 1]),
   // パイロット席を**後ろから見た実物の絵**（TAICHI提供 2026-09-22）。客室から見えるのはこの面
-  seatBack: texture("pilot_seat_back.png", [1, 1]),
+  seatBack: texture("pilot_seat_back.webp", [1, 1]),
   knit:   texture("knit.jpg", [26, 26]),
   navy:   texture("navy.jpg", [5, 5]),
   teal:   texture("teal.jpg", [4, 4]),
@@ -453,7 +453,14 @@ function materialFor(name) {
 const NO_SHADOW = /^(Shell_|Cockpit_|Window_|Sill|Bulkhead|Mirror_|GrabBar|Hatch|Floor_Rail)/;
 
 const loader = new OBJLoader();
-const load = (file) => new Promise((ok, ng) => loader.load("model/" + file, ok, undefined, ng));
+// 公開版の形のデータは .obj.json（中身は同じ OBJ の文字）。GitHub は .obj を圧縮せずに送るが、
+// .json なら圧縮するので、19MB が 3MB ほどになる（make_public.py が作る。2026-12-30）
+const load = PUBLIC_SITE
+  ? (file) => fetch("model/" + file + ".json").then((r) => {
+      if (!r.ok) throw new Error(file + " を読めない（" + r.status + "）");
+      return r.json();
+    }).then((j) => loader.parse(j.obj))
+  : (file) => new Promise((ok, ng) => loader.load("model/" + file, ok, undefined, ng));
 function dress(object) {
   object.traverse((child) => {
     if (!child.isMesh) return;
@@ -478,13 +485,14 @@ const D = (key) => data.dimensions[key].value;
 const root = new THREE.Group();
 scene.add(root);
 
-const shell = dress(await load("cabin_shell.obj"));
+// 1つずつ待たずに、全部を同時に読む（2026-12-30）
+const partNames = data.files.map((f) => f.file.replace(/\.obj$/, "")).filter((f) => f !== "cabin_shell");
+const [shellObject, ...partObjects] = await Promise.all(["cabin_shell", ...partNames].map((f) => load(f + ".obj")));
+const shell = dress(shellObject);
 root.add(shell);
 
 const parts = {};
-for (const file of data.files.map((f) => f.file.replace(/\.obj$/, "")).filter((f) => f !== "cabin_shell")) {
-  parts[file] = dress(await load(file + ".obj"));
-}
+partNames.forEach((file, i) => { parts[file] = dress(partObjects[i]); });
 const placed = [];
 for (const item of data.placement) {
   const source = parts[item.part];
@@ -1138,7 +1146,11 @@ function loadExterior() {
 setTimeout(() => {
   if (NO_EXTERIOR) return;         // 外装が入っていない版では読みに行かない（404になるだけ）
   $("toggleExterior").classList.add("on");
-  loadExterior().then(() => updateExteriorVisibility())
+  loadExterior().then(() => {
+    updateExteriorVisibility();
+    // 見くらべる写真も先に読んでおく（押した時に上半分だけ出るのを防ぐ。2026-12-30）
+    for (const entry of COMPARES) new Image().src = entry.file;
+  })
     .catch((error) => console.error("外装の読み込みに失敗:", error));
 }, 400);
 // ── 外装の「窓をふさいでいるふた」を取り除く ──────────────────────
