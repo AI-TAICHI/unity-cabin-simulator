@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>VSS Unity 客室 教育訓練シミュレーター</title>
+<title>ユニティ／アペイロン 客室 教育訓練シミュレーター</title>
 <style>
 :root{
   --ink:#10141a; --paper:#f3f2ef; --line:#c9cbd0; --accent:#1f4e79; --warm:#b8763a;
@@ -117,8 +117,8 @@ textarea{width:100%;font:inherit;font-size:12px;padding:6px;border:1px solid var
 <div id="sheet"><button id="close">✕ 閉じる</button><div id="sheetBody"></div></div>
 
 <div id="head" class="panel">
-  <h1>VSS Unity 客室シミュレーター</h1>
-  <p class="sub">ヴァージン・ギャラクティックの宇宙船ユニティ。<b>自分の席から何が見えるか</b>と、<b>当日の順序</b>を先に知るための道具です。</p>
+  <h1><span style="display:inline-block">ユニティ／アペイロン</span> <span style="display:inline-block">客室シミュレーター</span></h1>
+  <p class="sub">ヴァージン・ギャラクティックの宇宙船<span style="display:inline-block">「ユニティ／アペイロン」。</span><b>自分の席から何が見えるか</b>と、<b>当日の順序</b>を先に知るための道具です。</p>
 
   <div class="label">どこから見るか</div>
   <div class="row" id="views"></div>
@@ -1911,7 +1911,8 @@ $("hint").innerHTML =
   "寸法の出どころ：" + data.dimensions.windows_total.confidence + " など全" +
   Object.keys(data.dimensions).length + "件に、信頼度と出典を付けています。<br>" +
   "<b>VSS Unity は2024年に退役していて、新しい実測は取れません。</b>" +
-  "寸法は、公表値と実機の映像をもとにしています。";
+  "寸法は、公表値と実機の映像をもとにしています。<br>" +
+  "<b>客室の形は、ユニティをもとにしています。</b>アペイロンの客室に合わせたものではありません。";
 
 // ── AIへの依頼（アプリの画面とチャットで1つの一覧。二重管理にしない） ──
 // 公開する版では出さない（サーバーに書き込む機能なので）
