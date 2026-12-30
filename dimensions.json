@@ -207,6 +207,34 @@
     0.0
    ]
   },
+  "astrax_aft": {
+   "label": "【ASTRAX の実物大シミュレーターと比べる】後ろから機首を見る",
+   "position": [
+    3.0,
+    1.4,
+    0.0
+   ],
+   "target": [
+    -0.7,
+    0.45,
+    0.0
+   ],
+   "fov": 75
+  },
+  "astrax_fwd": {
+   "label": "【ASTRAX の実物大シミュレーターと比べる】前から後ろを見る",
+   "position": [
+    0.0,
+    1.6,
+    0.0
+   ],
+   "target": [
+    3.65,
+    0.15,
+    0.0
+   ],
+   "fov": 85
+  },
   "basis_top": {
    "label": "【実写と比べる】230817_Galactic02_top.jpg と同じ画角",
    "position": [

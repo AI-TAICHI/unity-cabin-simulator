@@ -119,7 +119,7 @@ textarea{width:100%;font:inherit;font-size:12px;padding:6px;border:1px solid var
   <div class="label">カメラの映像（窓の12台＋機内の5台・広角）</div>
   <div class="row" id="cams"></div>
 
-  <div class="label">実写と見くらべる（反証テスト）</div>
+  <div class="label">ASTRAX の実物大シミュレーターと見くらべる</div>
   <div class="row" id="compares"></div>
 
   <div class="hint" id="seatNote"></div>
@@ -781,15 +781,23 @@ for (const key of CAM_ORDER) {
 // ── 実写と見くらべる（反証テスト） ───────────────────────────
 // VSS Unity は 2024年に退役していて、新しい実測は取れない。
 // だから「実写に重ねて確かめる」ことが、寸法が正しいかを確かめる唯一の方法になる
+// 公開版は ASTRAX の実物大シミュレーターの写真だけを出す（TAICHI 2026-12-30）。
+// 実機の写真2枚は寸法の確認用なので、手元の版にだけ残す（座席も車体も違うので、ASTRAX の写真では寸法は確かめられない）
 const COMPARES = [
+  { key: "astrax_aft", file: "references/astrax_simulator/astrax_sim_aft_to_nose_20220625.jpg",
+    name: "後ろから機首を見る" },
+  { key: "astrax_fwd", file: "references/astrax_simulator/astrax_sim_nose_to_aft.jpg",
+    name: "前から後ろを見る" },
+];
+if (!PUBLIC_SITE) COMPARES.push(
   { key: "basis_top", file: "references/05_Cabin/230817_Galactic02_top.jpg",
     name: "実機 Galactic 02（後ろから機首を見る）" },
   { key: "basis_u22", file: "references/frames/real_flight/u22_050.jpg",
     name: "実機 Unity 22（前から後ろを見る）" },
-];
+);
 for (const entry of COMPARES) {
   const button = document.createElement("button");
-  button.textContent = entry.name.replace("実機 ", "");
+  button.textContent = entry.name;
   button.title = entry.name;
   button.addEventListener("click", () => startCompare(entry));
   $("compares").appendChild(button);
@@ -1857,7 +1865,7 @@ $("hint").innerHTML =
   "寸法の出どころ：" + data.dimensions.windows_total.confidence + " など全" +
   Object.keys(data.dimensions).length + "件に、信頼度と出典を付けています。<br>" +
   "<b>VSS Unity は2024年に退役していて、新しい実測は取れません。</b>" +
-  "だから寸法は『実写に重ねて確かめる』しかありません（上の「実写と見くらべる」）。";
+  "寸法は、公表値と実機の映像をもとにしています。";
 
 // ── AIへの依頼（アプリの画面とチャットで1つの一覧。二重管理にしない） ──
 // 公開する版では出さない（サーバーに書き込む機能なので）
