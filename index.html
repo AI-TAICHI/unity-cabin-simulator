@@ -85,19 +85,26 @@ body.panelsHidden .panel,body.panelsHidden #sheet{display:none !important}
 .ask-item{border-bottom:1px dashed var(--line);padding:5px 0;color:#39404a}
 textarea{width:100%;font:inherit;font-size:12px;padding:6px;border:1px solid var(--line);
   border-radius:7px;resize:vertical;min-height:52px}
-@media (max-width:900px){
+@media (max-width:900px), (max-height:500px){          /* 高さ500px以下＝大きいスマホの横向き */
   #menu{width:48px;height:48px}
   .panel{position:fixed;left:8px;right:8px;top:8px;width:auto;max-height:calc(100vh - 16px);overflow:auto}
   #sheet #head,#sheet #timeline{display:block;position:static;margin-bottom:8px;
     box-shadow:none;max-height:none;width:auto}
   #sheet #panelBar{display:none}
   /* 出す・隠すは body.panelsHidden だけで決める（ここで display を書くと、前後の指定で打ち消し合う） */
-  #sheet{position:fixed;inset:8px;overflow:auto;background:var(--paper);
-    border:1px solid var(--line);border-radius:12px;padding:10px;z-index:22}
+  /* ★TAICHI 2026-12-30「設定画面を半分くらいにして、スクロールするように」→ 縦向きは下半分、横向きは右半分 */
+  #sheet{position:fixed;left:8px;right:8px;bottom:8px;height:50vh;height:50dvh;overflow:auto;background:var(--paper);
+    overscroll-behavior:contain;scroll-padding-top:50px;
+    border:1px solid var(--line);border-radius:12px;padding:0 10px 10px;z-index:22}
   /* ✕ を float にすると、中の枠（overflow:auto で独立した箱になる）が float を避けて細くなる。
      並べる指定にして、幅いっぱい使えるようにする（2026-09-18に 268px まで痩せていた） */
-  #close{display:block;margin:0 0 8px auto}
+  /* スクロールしても残る上の帯。帯のどこを押しても閉じる（文字に重ならないように、幅いっぱいにする） */
+  #close{display:block;position:sticky;top:0;z-index:1;width:calc(100% + 20px);margin:0 -10px 8px;padding:11px 16px;
+    text-align:right;background:var(--paper);border:0;border-bottom:1px solid var(--line);border-radius:0}
   #cmpBar{left:8px;right:8px;transform:none;justify-content:center}
+}
+@media (max-width:900px) and (orientation:landscape), (max-height:500px) and (orientation:landscape){
+  #sheet{left:50%;top:8px;height:auto}
 }
 </style>
 </head>
@@ -745,6 +752,8 @@ function collectEnvMaterials() {
 
 // ── 見る場所 ─────────────────────────────────────────────────
 const target = new THREE.Vector3();
+const OUTSIDE_HALF_WIDTH = 12.5;                      // 外から見る時に、左右に入れたい幅の半分（m）
+const outsidePlace = new THREE.Vector3();
 function goTo(key) {
   const point = data.viewpoints[key];
   if (!point) return;
@@ -753,6 +762,12 @@ function goTo(key) {
   camera.updateProjectionMatrix();
   camera.position.set(point.position[0], point.position[1], point.position[2]);
   target.set(point.target[0], point.target[1], point.target[2]);
+  if (key === "outside") {                            // 縦長の画面では、機首と尾翼が切れない所まで下がる（2026-12-30）
+    const away = camera.position.clone().sub(target);
+    const needed = OUTSIDE_HALF_WIDTH / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    if (away.length() < needed) camera.position.copy(target).add(away.setLength(needed));
+    outsidePlace.copy(camera.position);
+  }
   controls.target.copy(target);
   controls.update();
   viewKey = key;
@@ -1857,6 +1872,12 @@ function setPanels(hidden) {
 }
 $("menu").addEventListener("click", (e) => { e.stopPropagation(); setPanels(false); });
 $("close").addEventListener("click", () => setPanels(true));
+// ★スマホでは、ボタンを押したら設定を閉じて、変わった画面を見せる（TAICHI 2026-12-30）。
+//   飛行の段階だけは、重力の数字と説明がこの設定の中に出るので、開いたままにする
+$("sheetBody").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button && !button.closest("#phases, #ask, #shapeBlock")) setPanels(true);
+});
 $("panelClose").addEventListener("click", () => setPanels(true));
 // **パネルの外（VRの画面など）に触れても閉じる**（TAICHI 2026-09-22
 // 「閉じるのボタンは残しつつ、ウィンドウの外側をタッチしたら閉じるように」）。
@@ -1869,7 +1890,7 @@ addEventListener("pointerdown", (event) => {
 
 // 幅900px以下（スマホ・iPadの縦）は、2枚のパネルを1枚のシートにまとめる。広い画面では四隅に戻す
 // （前はシートに移したまま戻さなかったので、幅を広げると ✕ だけが左上に残っていた）
-const narrow = matchMedia("(max-width: 900px)");
+const narrow = matchMedia("(max-width: 900px), (max-height: 500px)");
 let lastNarrow = null;
 function applyLayout() {
   if (narrow.matches === lastNarrow) return;             // 幅の区分が変わったときだけ並べ替える
@@ -1977,6 +1998,8 @@ renderer.setAnimationLoop(() => {
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  // 外から見たまま向きを変えたら、機体が入る位置に置き直す（自分で動かした後は触らない）
+  if (viewKey === "outside" && camera.position.distanceTo(outsidePlace) < 0.05) goTo("outside");
   renderer.setSize(innerWidth, innerHeight);
 });
 
